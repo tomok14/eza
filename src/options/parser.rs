@@ -13,6 +13,22 @@ use crate::{
     output::{file_name::Absolute, time::TimeFormat},
 };
 
+/// Specifiable columns for `--columns`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ColumnSpec {
+    Inode,
+    Permissions,
+    Links,
+    Size,
+    User,
+    Group,
+    Octal,
+    Date,
+    Git,
+    GitRepo,
+    Name,
+}
+
 const SORT_FIELDS_HELP: &str = "[default: name] [possible values:
   name, Name, .name, .Name, ext, ext, created,
   date, age, accessed, changed,
@@ -164,6 +180,10 @@ pub fn get_command() -> clap::Command {
         .arg(arg!(--"no-user" "suppress the user field"))
         .arg(arg!(--"no-time" "suppress the time field"))
         .arg(arg!(--"no-git" "suppress Git fields (overrides --git, --git-repos, --git-repos-no-status)"))
+        .arg(arg!(--columns <COLUMNS> "which columns to show in long view (comma-separated)")
+            .value_parser(ColumnSpecParser)
+            .value_delimiter(None)
+            .help("comma-separated list of columns: inode, permissions, links, size, user, group, octal, date, git, git-repo, name"))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -319,6 +339,75 @@ impl clap::builder::TypedValueParser for TimeFormatParser {
         match TimeFormat::try_from_str(value.to_str().unwrap()) {
             Err(s) => Err(Error::raw(clap::error::ErrorKind::InvalidValue, s).with_cmd(cmd)),
             Ok(v) => Ok(v),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ColumnSpecParser;
+
+impl clap::builder::ValueParserFactory for ColumnSpec {
+    type Parser = ColumnSpecParser;
+    fn value_parser() -> Self::Parser {
+        ColumnSpecParser
+    }
+}
+
+impl clap::builder::TypedValueParser for ColumnSpecParser {
+    type Value = Vec<ColumnSpec>;
+
+    fn parse_ref(
+        &self,
+        cmd: &clap::Command,
+        _arg: Option<&clap::Arg>,
+        value: &std::ffi::OsStr,
+    ) -> Result<Self::Value, Error> {
+        let s = value.to_str().unwrap_or("");
+        let mut result = Vec::new();
+        for part in s.split(',') {
+            let part = part.trim();
+            if part.is_empty() {
+                continue;
+            }
+            match ColumnSpec::from_str(part) {
+                Ok(spec) => result.push(spec),
+                Err(name) => {
+                    return Err(Error::raw(
+                        clap::error::ErrorKind::InvalidValue,
+                        format!(
+                            "invalid column name '{name}'\n  [possible values: inode, permissions, links, size, user, group, octal, date, git, git-repo, name]"
+                        ),
+                    )
+                    .with_cmd(cmd));
+                }
+            }
+        }
+        if result.is_empty() {
+            return Err(Error::raw(
+                clap::error::ErrorKind::InvalidValue,
+                "no column names specified",
+            )
+            .with_cmd(cmd));
+        }
+        Ok(result)
+    }
+}
+
+impl ColumnSpec {
+    fn from_str(s: &str) -> Result<Self, &str> {
+        match s.to_lowercase().as_str() {
+            "inode" | "i" => Ok(Self::Inode),
+            "permissions" | "perm" | "perms" => Ok(Self::Permissions),
+            "links" | "hardlinks" => Ok(Self::Links),
+            "size" | "filesize" => Ok(Self::Size),
+            "user" | "owner" => Ok(Self::User),
+            "group" => Ok(Self::Group),
+            "octal" | "octal-permissions" => Ok(Self::Octal),
+            "date" | "time" | "timestamp" | "modified" | "mod" => Ok(Self::Date),
+            "git" | "gitstatus" => Ok(Self::Git),
+            "git-repo" | "gitrepo" | "git-tree" => Ok(Self::GitRepo),
+            "name" | "filename" | "file" => Ok(Self::Name),
+            _ => Err(s),
         }
     }
 }

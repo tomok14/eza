@@ -9,7 +9,7 @@ use clap::{ArgMatches, ValueEnum};
 use crate::output::TerminalWidth::Automatic;
 
 use crate::fs::feature::xattr;
-use crate::options::parser::{CodeContent, ColorScaleModeArgs};
+use crate::options::parser::{CodeContent, ColorScaleModeArgs, ColumnSpec};
 use crate::options::{NumberSource, OptionsError, Vars, vars};
 use crate::output::TerminalWidth::Set;
 use crate::output::color_scale::{ColorScaleMode, ColorScaleOptions};
@@ -130,6 +130,7 @@ impl Mode {
             "numeric",
             "mounts",
             "loc",
+            "columns",
         ] {
             if matches.contains_id(flag) {
                 return Err(OptionsError::Useless(flag, false, "long"));
@@ -288,6 +289,8 @@ impl Columns {
 
         let loc = matches.get_one::<CodeContent>("loc").copied();
 
+        let explicit = matches.get_one::<Vec<ColumnSpec>>("columns").cloned();
+
         Ok(Self {
             time_types,
             inode,
@@ -304,6 +307,7 @@ impl Columns {
             filesize,
             user,
             loc,
+            explicit,
         })
     }
 }

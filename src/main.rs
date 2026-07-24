@@ -21,6 +21,7 @@ use options::parser::get_command;
 use crate::fs::feature::git::GitCache;
 use crate::fs::filter::{FileFilterFlags::OnlyFiles, GitIgnore};
 use crate::fs::{Dir, File};
+use crate::options::parser::ColumnSpec;
 use crate::options::stdin::FilesInput;
 use crate::options::{Options, Vars, vars};
 use crate::output::{Mode, View, code, details, escape, file_name, grid, grid_details, lines};
@@ -200,7 +201,13 @@ fn git_repos(options: &Options, args: &[&OsStr]) -> bool {
                     ..
                 },
             ..
-        }) => table.columns.subdir_git_repos || table.columns.subdir_git_repos_no_stat,
+        }) => table.columns.subdir_git_repos
+                || table.columns.subdir_git_repos_no_stat
+                || table
+                    .columns
+                    .explicit
+                    .as_ref()
+                    .is_some_and(|specs| specs.contains(&ColumnSpec::GitRepo)),
         _ => false,
     };
     if option_enabled {

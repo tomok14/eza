@@ -78,6 +78,7 @@ use clap::ArgMatches;
 
 use crate::fs::dir_action::DirAction;
 use crate::fs::filter::{FileFilter, GitIgnore};
+use crate::options::parser::ColumnSpec;
 use crate::options::stdin::FilesInput;
 use crate::output::{Mode, View, details, grid_details};
 use crate::theme::Options as ThemeOptions;
@@ -144,7 +145,12 @@ impl Options {
                         ..
                     },
                 ..
-            }) => table.columns.git,
+            }) => table.columns.git
+                || table
+                    .columns
+                    .explicit
+                    .as_ref()
+                    .is_some_and(|specs| specs.contains(&ColumnSpec::Git)),
             _ => false,
         }
     }

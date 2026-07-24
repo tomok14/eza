@@ -19,7 +19,7 @@ use uzers::UsersCache;
 use crate::fs::feature::git::GitCache;
 use crate::fs::{File, fields as f};
 use crate::options::Vars;
-use crate::options::parser::CodeContent;
+use crate::options::parser::{CodeContent, ColumnSpec};
 use crate::options::vars::EZA_WINDOWS_ATTRIBUTES;
 use crate::output::cell::TextCell;
 use crate::output::color_scale::ColorScaleInformation;
@@ -44,7 +44,7 @@ pub struct Options {
 
 /// Extra columns to display in the table.
 #[allow(clippy::struct_excessive_bools)]
-#[derive(PartialEq, Eq, Debug, Copy, Clone)]
+#[derive(PartialEq, Eq, Debug, Clone)]
 pub struct Columns {
     /// At least one of these timestamps will be shown.
     pub time_types: TimeTypes,
@@ -69,11 +69,19 @@ pub struct Columns {
     /// If set, add a language column and a lines-of-code column (in the
     /// requested style) to the long view.
     pub loc: Option<CodeContent>,
+
+    /// If set, the user explicitly specified columns via --columns.
+    /// When present, only the listed columns will be shown, in the given order.
+    pub explicit: Option<Vec<ColumnSpec>>,
 }
 
 impl Columns {
     #[must_use]
     pub fn collect(&self, actually_enable_git: bool, git_repos: bool) -> Vec<Column> {
+        if let Some(ref specs) = self.explicit {
+            return self.collect_explicit(specs, actually_enable_git, git_repos);
+        }
+
         let mut columns = Vec::with_capacity(4);
 
         if self.inode {
@@ -163,6 +171,62 @@ impl Columns {
             columns.push(Column::SubdirGitRepo(false));
         }
 
+        columns
+    }
+
+    fn collect_explicit(
+        &self,
+        specs: &[ColumnSpec],
+        actually_enable_git: bool,
+        git_repos: bool,
+    ) -> Vec<Column> {
+        let mut columns = Vec::with_capacity(specs.len());
+        for spec in specs {
+            match spec {
+                ColumnSpec::Inode => {
+                    #[cfg(unix)]
+                    columns.push(Column::Inode);
+                }
+                ColumnSpec::Permissions => {
+                    columns.push(Column::Permissions);
+                }
+                ColumnSpec::Links => {
+                    #[cfg(unix)]
+                    columns.push(Column::HardLinks);
+                }
+                ColumnSpec::Size => {
+                    columns.push(Column::FileSize);
+                }
+                ColumnSpec::User => {
+                    #[cfg(unix)]
+                    columns.push(Column::User);
+                }
+                ColumnSpec::Group => {
+                    #[cfg(unix)]
+                    columns.push(Column::Group);
+                }
+                ColumnSpec::Octal => {
+                    #[cfg(unix)]
+                    columns.push(Column::Octal);
+                }
+                ColumnSpec::Date => {
+                    columns.push(Column::Timestamp(TimeType::Modified));
+                }
+                ColumnSpec::Git => {
+                    if actually_enable_git {
+                        columns.push(Column::GitStatus);
+                    }
+                }
+                ColumnSpec::GitRepo => {
+                    if git_repos {
+                        columns.push(Column::SubdirGitRepo(true));
+                    }
+                }
+                ColumnSpec::Name => {
+                    // Name is always displayed; this is a no-op in the columns list
+                }
+            }
+        }
         columns
     }
 }
